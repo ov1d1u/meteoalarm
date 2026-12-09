@@ -42,6 +42,59 @@ PLATFORM_SCHEMA = BINARY_SENSOR_PLATFORM_SCHEMA.extend(
 )
 
 
+def _parse_utc(value):
+    """Parse an ISO timestamp to UTC, or return None if it can't be parsed."""
+    if not isinstance(value, str):
+        return None
+    parsed = dt_util.parse_datetime(value.strip())
+    return dt_util.as_utc(parsed) if parsed is not None else None
+
+
+def _alert_key(alert: dict) -> tuple:
+    """Build the identity key of an alert.
+
+    Two alerts are the same warning when they share onset, expires,
+    awareness_type and awareness_level. Times are compared as instants
+    so differing UTC offsets don't defeat the match.
+    """
+    key = []
+    for field in ("onset", "expires"):
+        raw = alert.get(field)
+        key.append(_parse_utc(raw) or (raw.strip() if isinstance(raw, str) else raw))
+    for field in ("awareness_type", "awareness_level"):
+        raw = alert.get(field)
+        key.append(raw.strip() if isinstance(raw, str) else raw)
+    return tuple(key)
+
+
+def _deduplicate_alerts(alerts: list[dict]) -> list[dict]:
+    """Drop alerts that repeat the same warning.
+
+    Of each group of duplicates, keep the one with the latest `effective`
+    (the most recent reissue); on a tie keep the first one seen. Kept alerts
+    stay in the position where their key first appeared.
+    """
+    kept: dict[tuple, dict] = {}
+    for alert in alerts:
+        key = _alert_key(alert)
+        current = kept.get(key)
+        if current is None:
+            kept[key] = alert
+            continue
+        new_effective = _parse_utc(alert.get("effective"))
+        old_effective = _parse_utc(current.get("effective"))
+        if new_effective is not None and (
+            old_effective is None or new_effective > old_effective
+        ):
+            # Replacing the value keeps the key's original insertion order.
+            kept[key] = alert
+
+    dropped = len(alerts) - len(kept)
+    if dropped:
+        _LOGGER.debug("Dropped %d duplicate MeteoAlarm alert(s)", dropped)
+    return list(kept.values())
+
+
 def setup_platform(
     hass: HomeAssistant,
     config: ConfigType,
@@ -87,6 +140,8 @@ class MeteoAlertBinarySensor(BinarySensorEntity):
 
                 if expiration_date is not None and expiration_date > dt_util.utcnow():
                     current_alerts.append(alert)
+
+            current_alerts = _deduplicate_alerts(current_alerts)
 
             if current_alerts:
                 self._attr_extra_state_attributes = {
