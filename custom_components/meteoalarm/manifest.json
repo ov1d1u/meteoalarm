@@ -4,7 +4,7 @@
   "codeowners": [
     "@ov1d1u"
   ],
-  "documentation": "https://www.home-assistant.io/integrations/meteoalarm",
+  "documentation": "https://github.com/ov1d1u/meteoalarm",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/ov1d1u/meteoalarm/issues",
   "loggers": [
