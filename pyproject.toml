@@ -1,0 +1,10 @@
+[tool.ruff]
+target-version = "py313"
+# Vendored third-party library; still contains Python 2 compatibility code.
+extend-exclude = ["custom_components/meteoalarm/meteoalertapi"]
+
+[tool.ruff.lint.isort]
+# Match Home Assistant core's import style.
+force-sort-within-sections = true
+combine-as-imports = true
+known-first-party = ["homeassistant"]
